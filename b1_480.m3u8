@@ -1,0 +1,5 @@
+#EXTM3U
+#EXT-X-VERSION:3
+
+#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH=1200000,RESOLUTION=854x480,NAME="alwan"
+https://d12xh5ppj9sxwj.cloudfront.net/b1_480/index.json?token=9e27599a281c973e6ced1a6745c7fca1&ip=2c0f:fc88:408e:85b4:18eb:ad41:5903:7d06
