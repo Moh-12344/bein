@@ -3,25 +3,26 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Cinema Pro Player</title>
+    <title>Cinema Pro Web Player</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&display=swap" rel="stylesheet">
     
-    <!-- مكتبات التشغيل العالمية لدعم كافة الصيغ والجودات الأصلية -->
+    <!-- مكتبات التشغيل لدعم HLS و DASH و MPEG-TS -->
     <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.7.11/shaka-player.compiled.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/mpegts.js@latest/dist/mpegts.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.7.13/shaka-player.compiled.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.8.0/dist/mpegts.min.js"></script>
 
     <style>
         :root {
-            --primary-red: #e50914;
+            --accent: #e50914;
+            --accent-glow: rgba(229, 9, 20, 0.55);
             --bg-black: #000000;
-            --sheet-bg: rgba(24, 24, 27, 0.92);
-            --sheet-card: rgba(39, 39, 42, 0.65);
-            --border-subtle: rgba(255, 255, 255, 0.1);
+            --glass-bg: rgba(14, 14, 18, 0.68);
+            --glass-hover: rgba(255, 255, 255, 0.11);
+            --glass-border: rgba(255, 255, 255, 0.14);
             --text-main: #ffffff;
-            --text-muted: #a1a1aa;
+            --text-muted: rgba(255, 255, 255, 0.65);
         }
 
         * {
@@ -45,8 +46,8 @@
 
         .player-container {
             position: relative;
-            width: 100vw;
-            height: 100vh;
+            width: 100%;
+            height: 100%;
             background: #000;
             display: flex;
             align-items: center;
@@ -58,8 +59,8 @@
             width: 100%;
             height: 100%;
             object-fit: contain;
-            transition: object-fit 0.2s ease;
             background: #000;
+            transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
         }
 
         video.fit-contain { object-fit: contain; }
@@ -70,21 +71,22 @@
             background-color: rgba(0, 0, 0, 0.72);
             color: #ffffff;
             font-family: 'Cairo', sans-serif;
-            font-size: clamp(16px, 2.4vw, 26px);
+            font-size: clamp(15px, 2.3vw, 25px);
             font-weight: 700;
             line-height: 1.5;
-            text-shadow: 0 2px 4px rgba(0,0,0,0.9);
-            padding: 4px 10px;
+            text-shadow: 0 2px 6px rgba(0,0,0,0.95);
+            padding: 4px 12px;
             border-radius: 6px;
         }
 
+        /* مؤشر التحميل السينمائي */
         .loader-overlay {
             position: absolute;
             inset: 0;
             display: flex;
             align-items: center;
             justify-content: center;
-            background: rgba(0, 0, 0, 0.35);
+            background: rgba(0, 0, 0, 0.25);
             z-index: 15;
             pointer-events: none;
             opacity: 0;
@@ -92,149 +94,166 @@
         }
         .loader-overlay.active { opacity: 1; }
         .spinner {
-            width: 48px;
-            height: 48px;
-            border: 4px solid rgba(255, 255, 255, 0.2);
-            border-top-color: var(--primary-red);
+            width: 46px;
+            height: 46px;
+            border: 3px solid rgba(255, 255, 255, 0.15);
+            border-top-color: var(--accent);
             border-radius: 50%;
-            animation: spin 0.8s linear infinite;
+            animation: spin 0.75s cubic-bezier(0.5, 0.1, 0.5, 0.9) infinite;
+            box-shadow: 0 0 20px var(--accent-glow);
         }
         @keyframes spin { to { transform: rotate(360deg); } }
 
-        .seek-feedback {
+        /* إشعارات الحالة العلوية السريعة (Toast) */
+        .status-toast {
             position: absolute;
-            top: 50%;
-            transform: translateY(-50%);
-            background: rgba(0, 0, 0, 0.65);
-            backdrop-filter: blur(8px);
-            padding: 12px 22px;
+            top: 22px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-12px);
+            background: rgba(15, 15, 20, 0.72);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid var(--glass-border);
+            color: #fff;
+            padding: 6px 16px;
             border-radius: 30px;
+            font-size: 12px;
+            font-weight: 700;
+            z-index: 35;
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
             display: flex;
             align-items: center;
-            gap: 8px;
-            font-size: 15px;
-            font-weight: 700;
+            gap: 6px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+        }
+        .status-toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        /* تأثير أيقونة التشغيل/الإيقاف في المنتصف */
+        .center-pulse {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.7);
+            width: 64px;
+            height: 64px;
+            border-radius: 50%;
+            background: rgba(15, 15, 20, 0.65);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            display: flex;
+            align-items: center;
+            justify-content: center;
             color: #fff;
             z-index: 20;
             opacity: 0;
             pointer-events: none;
-            transition: opacity 0.2s ease, transform 0.2s ease;
         }
-        .seek-feedback.right { right: 15%; }
-        .seek-feedback.left { left: 15%; }
-        .seek-feedback.show {
-            opacity: 1;
-            transform: translateY(-50%) scale(1.05);
+        .center-pulse.animate {
+            animation: pulsePop 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        @keyframes pulsePop {
+            0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.8); }
+            60% { opacity: 0.85; transform: translate(-50%, -50%) scale(1.12); }
+            100% { opacity: 0; transform: translate(-50%, -50%) scale(1.25); }
         }
 
+        /* طبقة التحكم السفلية */
         .controls-overlay {
             position: absolute;
             inset: 0;
             background: linear-gradient(
-                to bottom,
-                rgba(0, 0, 0, 0.7) 0%,
-                rgba(0, 0, 0, 0) 22%,
-                rgba(0, 0, 0, 0) 62%,
-                rgba(0, 0, 0, 0.9) 100%
+                to top,
+                rgba(0, 0, 0, 0.92) 0%,
+                rgba(0, 0, 0, 0.45) 26%,
+                rgba(0, 0, 0, 0) 58%
             );
             display: flex;
             flex-direction: column;
-            justify-content: space-between;
-            padding: 20px 28px 22px;
+            justify-content: flex-end;
+            padding: 20px 26px 20px;
             z-index: 25;
-            transition: opacity 0.3s ease;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
         }
 
         .controls-overlay.hidden {
             opacity: 0;
+            visibility: hidden;
             pointer-events: none;
         }
-
-        .top-bar {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            width: 100%;
-        }
-
-        .back-btn {
-            background: rgba(255, 255, 255, 0.12);
-            border: none;
-            color: #fff;
-            width: 40px;
-            height: 40px;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            backdrop-filter: blur(6px);
-            transition: background 0.2s, transform 0.15s;
-        }
-        .back-btn:hover { background: rgba(255, 255, 255, 0.25); transform: scale(1.05); }
 
         .bottom-section {
             display: flex;
             flex-direction: column;
-            gap: 12px;
+            gap: 11px;
             width: 100%;
         }
 
+        /* معلومات الفيديو */
         .media-info {
             display: flex;
             flex-direction: column;
             align-items: flex-start;
             gap: 4px;
-            padding-right: 4px;
+            padding-right: 2px;
         }
 
         .watching-tag {
             display: flex;
             align-items: center;
             gap: 6px;
-            font-size: 12px;
+            font-size: 11px;
             font-weight: 700;
-            color: #e4e4e7;
+            color: var(--text-muted);
+            letter-spacing: 0.2px;
         }
 
         .watching-tag .red-bar {
             width: 3px;
-            height: 13px;
-            background-color: var(--primary-red);
+            height: 12px;
+            background-color: var(--accent);
             border-radius: 2px;
+            box-shadow: 0 0 8px var(--accent);
         }
 
         .media-title {
-            font-size: clamp(17px, 2.2vw, 22px);
+            font-size: clamp(16px, 2.1vw, 21px);
             font-weight: 800;
             color: #ffffff;
             line-height: 1.25;
+            text-shadow: 0 2px 10px rgba(0,0,0,0.7);
         }
 
         .media-badges {
             display: flex;
             align-items: center;
-            gap: 8px;
+            gap: 7px;
             margin-top: 2px;
         }
 
         .badge {
-            background: rgba(255, 255, 255, 0.14);
-            border: 1px solid rgba(255, 255, 255, 0.15);
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
             color: #f4f4f5;
-            font-size: 11px;
+            font-size: 10.5px;
             font-weight: 700;
             padding: 1px 8px;
             border-radius: 5px;
         }
 
         .badge.live-badge {
-            background: var(--primary-red);
-            border-color: var(--primary-red);
+            background: var(--accent);
+            border-color: var(--accent);
             color: #fff;
             display: none;
             align-items: center;
             gap: 5px;
+            box-shadow: 0 0 12px var(--accent-glow);
         }
         .badge.live-badge::before {
             content: "";
@@ -242,22 +261,23 @@
             height: 6px;
             background: #fff;
             border-radius: 50%;
-            animation: pulse 1.2s infinite;
+            animation: liveDot 1.2s infinite;
         }
-        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+        @keyframes liveDot { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
 
+        /* شريط التقدم + معاينة الوقت */
         .progress-row {
             display: flex;
             align-items: center;
-            gap: 14px;
+            gap: 12px;
             width: 100%;
         }
 
         .time-text {
-            font-size: 13px;
+            font-size: 12px;
             font-weight: 700;
             color: #e4e4e7;
-            min-width: 48px;
+            min-width: 44px;
             text-align: center;
             font-variant-numeric: tabular-nums;
         }
@@ -265,32 +285,50 @@
         .progress-wrapper {
             position: relative;
             flex: 1;
-            height: 22px;
+            height: 20px;
             display: flex;
             align-items: center;
             cursor: pointer;
+        }
+
+        .progress-tooltip {
+            position: absolute;
+            bottom: 24px;
+            transform: translateX(-50%);
+            background: rgba(15, 15, 20, 0.85);
+            backdrop-filter: blur(10px);
+            border: 1px solid var(--glass-border);
+            color: #fff;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 6px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.15s ease;
+            font-variant-numeric: tabular-nums;
+        }
+        .progress-wrapper:hover .progress-tooltip {
+            opacity: 1;
         }
 
         .progress-bg {
             position: relative;
             width: 100%;
             height: 4px;
-            background: rgba(255, 255, 255, 0.25);
+            background: rgba(255, 255, 255, 0.22);
             border-radius: 4px;
-            overflow: visible;
             transition: height 0.15s ease;
         }
 
-        .progress-wrapper:hover .progress-bg {
-            height: 6px;
-        }
+        .progress-wrapper:hover .progress-bg { height: 6px; }
 
         .progress-buffer {
             position: absolute;
             top: 0;
             right: 0;
             height: 100%;
-            background: rgba(255, 255, 255, 0.35);
+            background: rgba(255, 255, 255, 0.32);
             border-radius: 4px;
             width: 0%;
         }
@@ -300,9 +338,10 @@
             top: 0;
             right: 0;
             height: 100%;
-            background: var(--primary-red);
+            background: var(--accent);
             border-radius: 4px;
             width: 0%;
+            box-shadow: 0 0 10px var(--accent-glow);
         }
 
         .progress-thumb {
@@ -310,12 +349,12 @@
             top: 50%;
             left: 0;
             transform: translate(-50%, -50%);
-            width: 13px;
-            height: 13px;
-            background: var(--primary-red);
-            border: 2px solid #fff;
+            width: 12px;
+            height: 12px;
+            background: #fff;
+            border: 2.5px solid var(--accent);
             border-radius: 50%;
-            box-shadow: 0 0 8px rgba(229, 9, 20, 0.8);
+            box-shadow: 0 0 8px var(--accent);
             transition: transform 0.15s ease;
         }
 
@@ -323,18 +362,18 @@
             transform: translate(-50%, -50%) scale(1.25);
         }
 
+        /* أزرار التحكم */
         .buttons-row {
             display: flex;
             align-items: center;
             justify-content: space-between;
             width: 100%;
-            padding-top: 2px;
         }
 
         .controls-group {
             display: flex;
             align-items: center;
-            gap: 18px;
+            gap: 12px;
         }
 
         .ctrl-btn {
@@ -345,32 +384,36 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 6px;
-            border-radius: 8px;
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
             position: relative;
-            transition: transform 0.15s ease, color 0.15s ease, background 0.15s ease;
+            transition: all 0.18s ease;
         }
 
         .ctrl-btn:hover {
-            background: rgba(255, 255, 255, 0.12);
-            transform: scale(1.08);
+            background: rgba(255, 255, 255, 0.14);
+            transform: scale(1.07);
         }
 
-        .ctrl-btn:active {
-            transform: scale(0.95);
+        .ctrl-btn:active { transform: scale(0.93); }
+
+        .ctrl-btn.active-btn {
+            color: var(--accent);
+            background: rgba(229, 9, 20, 0.14);
         }
 
         .ctrl-btn svg {
-            width: 23px;
-            height: 23px;
+            width: 21px;
+            height: 21px;
             stroke-width: 2.1;
         }
 
         .skip-label {
             position: absolute;
-            font-size: 9px;
+            font-size: 8.5px;
             font-weight: 800;
-            top: 52%;
+            top: 53%;
             left: 50%;
             transform: translate(-50%, -50%);
         }
@@ -378,248 +421,188 @@
         .volume-box {
             display: flex;
             align-items: center;
-            gap: 6px;
+            gap: 4px;
         }
         .volume-slider {
             width: 0;
             opacity: 0;
-            accent-color: var(--primary-red);
+            accent-color: var(--accent);
             cursor: pointer;
             transition: width 0.25s ease, opacity 0.25s ease;
             height: 4px;
         }
         .volume-box:hover .volume-slider {
-            width: 75px;
+            width: 70px;
             opacity: 1;
         }
 
-        /* قائمة الإعدادات السفلية (Bottom Sheet Modal) */
-        .settings-backdrop {
-            position: fixed;
-            inset: 0;
-            background: rgba(0, 0, 0, 0.55);
-            backdrop-filter: blur(4px);
-            z-index: 40;
-            opacity: 0;
-            pointer-events: none;
-            transition: opacity 0.25s ease;
-            display: flex;
-            align-items: flex-end;
-            justify-content: center;
-        }
-
-        .settings-backdrop.open {
-            opacity: 1;
-            pointer-events: auto;
-        }
-
-        .settings-sheet {
-            width: 100%;
-            max-width: 680px;
-            max-height: 82vh;
-            background: var(--sheet-bg);
-            backdrop-filter: blur(22px);
-            -webkit-backdrop-filter: blur(22px);
-            border-top-left-radius: 22px;
-            border-top-right-radius: 22px;
-            border: 1px solid var(--border-subtle);
-            border-bottom: none;
-            padding: 12px 20px 22px;
+        /* =====================================================================
+           قائمة الإعدادات المصغرة والشفافة (Compact Transparent Glass Popover)
+           ===================================================================== */
+        .settings-popover {
+            position: absolute;
+            bottom: 68px;
+            left: 24px;
+            width: 255px;
+            max-height: min(330px, 68vh);
+            background: var(--glass-bg);
+            backdrop-filter: blur(24px) saturate(160%);
+            -webkit-backdrop-filter: blur(24px) saturate(160%);
+            border: 1px solid var(--glass-border);
+            border-radius: 16px;
+            box-shadow: 0 14px 38px rgba(0, 0, 0, 0.65);
+            z-index: 45;
             display: flex;
             flex-direction: column;
-            gap: 14px;
-            transform: translateY(100%);
-            transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
-            box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.8);
+            overflow: hidden;
+            opacity: 0;
+            visibility: hidden;
+            transform: translateY(10px) scale(0.95);
+            transform-origin: bottom left;
+            transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.2s;
         }
 
-        .settings-backdrop.open .settings-sheet {
-            transform: translateY(0);
+        .settings-popover.open {
+            opacity: 1;
+            visibility: visible;
+            transform: translateY(0) scale(1);
         }
 
-        .sheet-handle {
-            width: 42px;
-            height: 4px;
-            background: rgba(255, 255, 255, 0.3);
-            border-radius: 4px;
-            margin: 0 auto 4px;
-        }
-
-        .sheet-header {
+        .pop-header {
             display: flex;
             align-items: center;
             justify-content: space-between;
+            padding: 10px 13px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            background: rgba(255, 255, 255, 0.03);
         }
 
-        .sheet-title-group {
-            display: flex;
-            flex-direction: column;
-        }
-
-        .sheet-title {
-            font-size: 16px;
+        .pop-title {
+            font-size: 12.5px;
             font-weight: 800;
             color: #fff;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .sheet-subtitle {
-            font-size: 12px;
-            color: var(--text-muted);
-        }
-
-        .sheet-back-btn {
-            background: rgba(255, 255, 255, 0.1);
-            border: none;
-            color: #fff;
-            padding: 6px 12px;
-            border-radius: 10px;
-            font-family: 'Cairo', sans-serif;
-            font-size: 13px;
-            font-weight: 700;
-            cursor: pointer;
             display: flex;
             align-items: center;
             gap: 6px;
         }
 
-        .sheet-body {
+        .pop-back {
+            background: rgba(255, 255, 255, 0.1);
+            border: none;
+            color: #fff;
+            font-family: 'Cairo', sans-serif;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 7px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            transition: background 0.15s;
+        }
+        .pop-back:hover { background: rgba(255, 255, 255, 0.2); }
+
+        .pop-body {
             overflow-y: auto;
+            padding: 5px;
             display: flex;
             flex-direction: column;
-            gap: 14px;
-            padding-left: 4px;
+            gap: 2px;
         }
 
-        .sheet-body::-webkit-scrollbar {
-            width: 4px;
-        }
-        .sheet-body::-webkit-scrollbar-thumb {
-            background: rgba(255,255,255,0.2);
-            border-radius: 4px;
+        .pop-body::-webkit-scrollbar { width: 3px; }
+        .pop-body::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.22);
+            border-radius: 3px;
         }
 
-        .section-label {
-            font-size: 12px;
-            font-weight: 700;
-            color: var(--text-muted);
-            margin-bottom: -6px;
-            padding-right: 4px;
-        }
-
-        .menu-group {
-            background: var(--sheet-card);
-            border-radius: 14px;
-            overflow: hidden;
-            border: 1px solid rgba(255, 255, 255, 0.06);
-        }
-
-        .menu-item {
+        .pop-item {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 13px 16px;
+            padding: 7.5px 10px;
+            border-radius: 10px;
             cursor: pointer;
             transition: background 0.15s ease;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
         }
 
-        .menu-item:last-child {
-            border-bottom: none;
+        .pop-item:hover {
+            background: var(--glass-hover);
         }
 
-        .menu-item:hover {
-            background: rgba(255, 255, 255, 0.08);
-        }
-
-        .menu-item-right {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            font-size: 14px;
-            font-weight: 700;
-            color: #fff;
-        }
-
-        .menu-item-right svg {
-            width: 20px;
-            height: 20px;
-            color: #d4d4d8;
-        }
-
-        .menu-item-left {
+        .pop-item-right {
             display: flex;
             align-items: center;
             gap: 8px;
-            font-size: 13px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #f4f4f5;
+        }
+
+        .pop-item-right svg {
+            width: 15px;
+            height: 15px;
+            color: rgba(255, 255, 255, 0.75);
+            flex-shrink: 0;
+        }
+
+        .pop-item-left {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 11px;
             font-weight: 600;
             color: var(--text-muted);
         }
 
-        .check-icon {
-            color: var(--primary-red);
+        .pop-check {
+            color: var(--accent);
             font-weight: 900;
-            font-size: 16px;
+            font-size: 13px;
         }
 
-        .switch {
+        /* زر التبديل الصغير */
+        .mini-switch {
             position: relative;
             display: inline-block;
-            width: 44px;
-            height: 24px;
+            width: 34px;
+            height: 18px;
         }
-        .switch input { opacity: 0; width: 0; height: 0; }
-        .slider {
+        .mini-switch input { opacity: 0; width: 0; height: 0; }
+        .mini-slider {
             position: absolute;
             cursor: pointer;
             inset: 0;
-            background-color: #3f3f46;
-            transition: .25s;
-            border-radius: 24px;
+            background-color: rgba(255, 255, 255, 0.2);
+            transition: .2s;
+            border-radius: 18px;
         }
-        .slider:before {
+        .mini-slider:before {
             position: absolute;
             content: "";
-            height: 18px;
-            width: 18px;
-            left: 3px;
-            bottom: 3px;
+            height: 14px;
+            width: 14px;
+            left: 2px;
+            bottom: 2px;
             background-color: white;
-            transition: .25s;
+            transition: .2s;
             border-radius: 50%;
         }
-        input:checked + .slider {
-            background-color: var(--primary-red);
-        }
-        input:checked + .slider:before {
-            transform: translateX(20px);
-        }
-
-        .close-sheet-btn {
-            width: 100%;
-            background: rgba(255, 255, 255, 0.12);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            color: #ffffff;
-            font-family: 'Cairo', sans-serif;
-            font-size: 14px;
-            font-weight: 800;
-            padding: 12px;
-            border-radius: 12px;
-            cursor: pointer;
-            transition: background 0.2s;
-            margin-top: 2px;
-        }
-        .close-sheet-btn:hover {
-            background: rgba(255, 255, 255, 0.2);
-        }
+        input:checked + .mini-slider { background-color: var(--accent); }
+        input:checked + .mini-slider:before { transform: translateX(16px); }
 
         @media (max-width: 600px) {
-            .controls-overlay { padding: 14px 16px 16px; }
-            .controls-group { gap: 10px; }
-            .ctrl-btn svg { width: 20px; height: 20px; }
-            .settings-sheet { max-width: 100%; border-radius: 18px 18px 0 0; }
+            .controls-overlay { padding: 14px 14px 14px; }
+            .controls-group { gap: 6px; }
+            .ctrl-btn { width: 32px; height: 32px; }
+            .ctrl-btn svg { width: 19px; height: 19px; }
+            .settings-popover {
+                bottom: 58px;
+                left: 14px;
+                width: 235px;
+                max-height: 62vh;
+            }
         }
     </style>
 </head>
@@ -628,36 +611,29 @@
 <div class="player-container" id="playerContainer">
     <video id="video" autoplay playsinline webkit-playsinline crossorigin="anonymous"></video>
 
+    <!-- مؤشر التحميل -->
     <div class="loader-overlay" id="loader">
         <div class="spinner"></div>
     </div>
 
-    <div class="seek-feedback right" id="seekForwardFeedback">
-        <span>+10 ثانية</span>
-    </div>
-    <div class="seek-feedback left" id="seekBackwardFeedback">
-        <span>-10 ثانية</span>
-    </div>
+    <!-- إشعار الحالة السريع -->
+    <div class="status-toast" id="statusToast"></div>
 
+    <!-- أيقونة النبض في المنتصف -->
+    <div class="center-pulse" id="centerPulse"></div>
+
+    <!-- طبقة أزرار التحكم -->
     <div class="controls-overlay" id="controlsOverlay">
-        <div class="top-bar">
-            <button class="back-btn" id="backBtn" title="رجوع">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="9 18 15 12 9 6"></polyline>
-                </svg>
-            </button>
-        </div>
-
         <div class="bottom-section">
             <div class="media-info">
                 <div class="watching-tag">
                     <span class="red-bar"></span>
                     <span>تشاهد الآن</span>
                 </div>
-                <div class="media-title" id="displayTitle">أختان غير شقيقتين</div>
+                <div class="media-title" id="displayTitle">beIN SPORT</div>
                 <div class="media-badges" id="badgesContainer">
                     <span class="badge live-badge" id="liveBadge">مباشر</span>
-                    <span class="badge" id="typeBadge">فيلم</span>
+                    <span class="badge" id="typeBadge">بث مباشر</span>
                     <span class="badge" id="yearBadge">2026</span>
                 </div>
             </div>
@@ -665,6 +641,7 @@
             <div class="progress-row" id="progressRow">
                 <span class="time-text" id="currentTime">0:00</span>
                 <div class="progress-wrapper" id="progressWrapper">
+                    <div class="progress-tooltip" id="progressTooltip">0:00</div>
                     <div class="progress-bg">
                         <div class="progress-buffer" id="progressBuffer"></div>
                         <div class="progress-fill" id="progressFill"></div>
@@ -720,13 +697,6 @@
                 </div>
 
                 <div class="controls-group">
-                    <button class="ctrl-btn" id="quickSubBtn" title="الترجمة">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-                            <rect x="2" y="4" width="20" height="16" rx="3"></rect>
-                            <path d="M7 15h4M15 15h2M7 11h2M13 11h4"></path>
-                        </svg>
-                    </button>
-
                     <button class="ctrl-btn" id="aspectBtn" title="أبعاد الشاشة">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
                             <rect x="2" y="5" width="20" height="14" rx="2"></rect>
@@ -734,16 +704,19 @@
                         </svg>
                     </button>
 
-                    <button class="ctrl-btn" id="settingsBtn" title="إعدادات المشغل">
+                    <button class="ctrl-btn" id="settingsBtn" title="الإعدادات">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
                             <circle cx="12" cy="12" r="3"></circle>
                             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
                         </svg>
                     </button>
 
-                    <button class="ctrl-btn" id="fullscreenBtn" title="ملء الشاشة">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+                    <button class="ctrl-btn" id="fullscreenBtn" title="ملء الشاشة وتدوير">
+                        <svg id="fsEnterIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+                        </svg>
+                        <svg id="fsExitIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+                            <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"></path>
                         </svg>
                     </button>
                 </div>
@@ -751,27 +724,18 @@
         </div>
     </div>
 
-    <div class="settings-backdrop" id="settingsBackdrop">
-        <div class="settings-sheet" id="settingsSheet">
-            <div class="sheet-handle"></div>
-            
-            <div class="sheet-header">
-                <div class="sheet-title-group">
-                    <div class="sheet-title" id="sheetTitle">إعدادات المشغل</div>
-                    <div class="sheet-subtitle" id="sheetSubtitle">خصص تجربة المشاهدة</div>
-                </div>
-                <button class="sheet-back-btn" id="sheetBackBtn" style="display: none;">
-                    <span>رجوع</span>
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5">
-                        <polyline points="15 18 9 12 15 6"></polyline>
-                    </svg>
-                </button>
-            </div>
-
-            <div class="sheet-body" id="sheetBody"></div>
-
-            <button class="close-sheet-btn" id="closeSheetBtn">إغلاق</button>
+    <!-- قائمة الإعدادات المصغرة والشفافة -->
+    <div class="settings-popover" id="settingsPopover">
+        <div class="pop-header">
+            <span class="pop-title" id="popTitle">الإعدادات</span>
+            <button class="pop-back" id="popBackBtn" style="display: none;">
+                <span>رجوع</span>
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <polyline points="15 18 9 12 15 6"></polyline>
+                </svg>
+            </button>
         </div>
+        <div class="pop-body" id="popBody"></div>
     </div>
     
     <input type="file" id="subtitleFileInput" accept=".vtt,.srt" style="display:none;">
@@ -780,25 +744,32 @@
 <script>
 /**
  * ============================================================================
- *  إعدادات الرابط والمحتوى (قم بتغيير الرابط والبيانات هنا بسهولة تامة)
+ *  إعدادات المشغل الافتراضية + دعم التمرير التلقائي عبر رابط الموقع (URL Params)
+ *  مثال: player.html?url=https://example.com/stream.m3u8&title=القناة&type=مباشر
  * ============================================================================
  */
+const urlParams = new URLSearchParams(window.location.search);
+
 const PLAYER_CONFIG = {
-    streamUrl: "https://d1dom83rsg566r.cloudfront.net/live/bein1.m3u8",
-    title: "beIN SPORT",
-    type: "فيلم",
-    year: "2026",
+    streamUrl: urlParams.get('url') || "https://d1dom83rsg566r.cloudfront.net/live/bein1.m3u8",
+    title: urlParams.get('title') || "beIN SPORT",
+    type: urlParams.get('type') || "بث مباشر",
+    year: urlParams.get('year') || "2026",
     externalSubtitles: [],
     autoPlay: true,
     defaultSeekSeconds: 10
 };
 
-const AUTO_HIDE_DELAY = 5000; // 5 ثوانٍ للإخفاء التلقائي
+const AUTO_HIDE_DELAY = 4500;
 
 const video = document.getElementById('video');
 const playerContainer = document.getElementById('playerContainer');
 const controlsOverlay = document.getElementById('controlsOverlay');
 const loader = document.getElementById('loader');
+const statusToast = document.getElementById('statusToast');
+const centerPulse = document.getElementById('centerPulse');
+const settingsPopover = document.getElementById('settingsPopover');
+const settingsBtn = document.getElementById('settingsBtn');
 
 document.getElementById('displayTitle').textContent = PLAYER_CONFIG.title;
 document.getElementById('typeBadge').textContent = PLAYER_CONFIG.type;
@@ -821,9 +792,109 @@ const state = {
     seekStep: PLAYER_CONFIG.defaultSeekSeconds,
     playbackRate: 1.0,
     hideTimer: null,
-    currentMenu: 'main'
+    currentMenu: 'main',
+    isPseudoFullscreen: false
 };
 
+// ============================================================================
+//  إشعارات سريعة وتأثيرات بصرية
+// ============================================================================
+function showToast(msg) {
+    statusToast.textContent = msg;
+    statusToast.classList.add('show');
+    clearTimeout(statusToast._t);
+    statusToast._t = setTimeout(() => statusToast.classList.remove('show'), 1800);
+}
+
+function triggerCenterPulse(type) {
+    const icons = {
+        play: '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>',
+        pause: '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>',
+        fs: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>'
+    };
+    centerPulse.innerHTML = icons[type] || icons.play;
+    centerPulse.classList.remove('animate');
+    void centerPulse.offsetWidth;
+    centerPulse.classList.add('animate');
+}
+
+// ============================================================================
+//  ملء الشاشة + التدوير الكامل تلقائياً (Fullscreen & Full Landscape Rotation)
+// ============================================================================
+async function toggleFullscreenAndRotate() {
+    const isFS = document.fullscreenElement || document.webkitFullscreenElement || state.isPseudoFullscreen;
+
+    if (!isFS) {
+        try {
+            if (playerContainer.requestFullscreen) {
+                await playerContainer.requestFullscreen();
+            } else if (playerContainer.webkitRequestFullscreen) {
+                await playerContainer.webkitRequestFullscreen();
+            } else if (video.webkitEnterFullscreen) {
+                video.webkitEnterFullscreen();
+            } else {
+                state.isPseudoFullscreen = true;
+                playerContainer.style.position = 'fixed';
+                playerContainer.style.inset = '0';
+                playerContainer.style.zIndex = '999999';
+            }
+
+            // تدوير كامل للشاشة أفقياً على الهواتف والأجهزة اللوحية
+            if (screen.orientation && screen.orientation.lock) {
+                await screen.orientation.lock('landscape').catch(() => {});
+            }
+            updateFullscreenIcons(true);
+            triggerCenterPulse('fs');
+            showToast('ملء الشاشة وتدوير أفقي');
+        } catch (e) {
+            updateFullscreenIcons(true);
+        }
+    } else {
+        try {
+            if (document.exitFullscreen) {
+                await document.exitFullscreen();
+            } else if (document.webkitExitFullscreen) {
+                await document.webkitExitFullscreen();
+            }
+            state.isPseudoFullscreen = false;
+            playerContainer.style.position = '';
+            playerContainer.style.inset = '';
+            playerContainer.style.zIndex = '';
+
+            // إعادة تحرير التدوير للوضع الطبيعي عند الخروج
+            if (screen.orientation && screen.orientation.unlock) {
+                screen.orientation.unlock();
+            }
+            updateFullscreenIcons(false);
+            showToast('الوضع الطبيعي');
+        } catch (e) {
+            updateFullscreenIcons(false);
+        }
+    }
+    showControls();
+}
+
+function updateFullscreenIcons(isFS) {
+    document.getElementById('fsEnterIcon').style.display = isFS ? 'none' : 'block';
+    document.getElementById('fsExitIcon').style.display = isFS ? 'block' : 'none';
+}
+
+document.addEventListener('fullscreenchange', () => {
+    const isFS = !!document.fullscreenElement;
+    updateFullscreenIcons(isFS);
+    if (!isFS && screen.orientation && screen.orientation.unlock) {
+        screen.orientation.unlock();
+    }
+});
+
+document.getElementById('fullscreenBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleFullscreenAndRotate();
+});
+
+// ============================================================================
+//  تهيئة محركات التشغيل (HLS / DASH / MPEG-TS / Native)
+// ============================================================================
 async function initPlayer(url) {
     showLoader(true);
     destroyEngines();
@@ -844,7 +915,7 @@ async function initPlayer(url) {
     const cleanUrl = url.split('?')[0].toLowerCase();
 
     try {
-        if (cleanUrl.endsWith('.m3u8') || url.includes('m3u8') || url.includes('.m3u8')) {
+        if (cleanUrl.endsWith('.m3u8') || url.includes('m3u8')) {
             setupHLS(url);
         } else if (cleanUrl.endsWith('.mpd') || url.includes('mpd')) {
             await setupDASH(url);
@@ -886,9 +957,7 @@ function setupHLS(url) {
         hls.loadSource(url);
         hls.attachMedia(video);
 
-        hls.on(Hls.Events.MEDIA_ATTACHED, () => {
-            attemptPlay();
-        });
+        hls.on(Hls.Events.MEDIA_ATTACHED, () => attemptPlay());
 
         hls.on(Hls.Events.MANIFEST_PARSED, (event, data) => {
             state.qualities = data.levels.map((lvl, index) => ({
@@ -896,7 +965,7 @@ function setupHLS(url) {
                 height: lvl.height,
                 bitrate: lvl.bitrate,
                 label: lvl.height ? `${lvl.height}p` : `${Math.round(lvl.bitrate / 1000)} kbps`
-            })).sort((a, b) => b.height - a.height);
+            })).sort((a, b) => (b.height || 0) - (a.height || 0));
 
             if (hls.audioTracks && hls.audioTracks.length > 0) {
                 state.audioTracks = hls.audioTracks.map((t, i) => ({
@@ -905,7 +974,6 @@ function setupHLS(url) {
                 }));
                 state.currentAudio = hls.audioTrack;
             }
-
             syncTextTracks();
             attemptPlay();
         });
@@ -924,19 +992,15 @@ function setupHLS(url) {
 
         hls.on(Hls.Events.ERROR, (event, data) => {
             if (data.fatal) {
-                if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-                    hls.startLoad();
-                } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-                    hls.recoverMediaError();
-                } else {
+                if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
+                else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+                else {
                     hls.destroy();
                     state.hlsInstance = null;
                     setupNative(url);
                 }
             }
         });
-    } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-        setupNative(url);
     } else {
         setupNative(url);
     }
@@ -949,22 +1013,14 @@ async function setupDASH(url) {
         const player = new shaka.Player(video);
         state.shakaInstance = player;
         await player.load(url);
-
         setLiveMode(player.isLive());
 
         const tracks = player.getVariantTracks();
         const uniqueHeights = [...new Set(tracks.map(t => t.height))].filter(Boolean).sort((a, b) => b - a);
-        state.qualities = uniqueHeights.map(h => ({
-            index: h,
-            height: h,
-            label: `${h}p`
-        }));
+        state.qualities = uniqueHeights.map(h => ({ index: h, height: h, label: `${h}p` }));
 
         const audioLangs = player.getAudioLanguages();
-        state.audioTracks = audioLangs.map((lang) => ({
-            index: lang,
-            name: lang.toUpperCase()
-        }));
+        state.audioTracks = audioLangs.map(lang => ({ index: lang, name: lang.toUpperCase() }));
 
         syncTextTracks();
         attemptPlay();
@@ -976,11 +1032,7 @@ async function setupDASH(url) {
 function setupMPEGTS(url) {
     if (mpegts.getFeatureList().mseLivePlayback) {
         state.engine = 'ts';
-        const player = mpegts.createPlayer({
-            type: 'mse',
-            isLive: true,
-            url: url
-        });
+        const player = mpegts.createPlayer({ type: 'mse', isLive: true, url: url });
         state.tsInstance = player;
         player.attachMediaElement(video);
         player.load();
@@ -996,11 +1048,7 @@ function setupNative(url) {
     video.src = url;
     video.addEventListener('loadedmetadata', () => {
         if (video.videoHeight) {
-            state.qualities = [{
-                index: 0,
-                height: video.videoHeight,
-                label: `${video.videoHeight}p (الأصلية)`
-            }];
+            state.qualities = [{ index: 0, height: video.videoHeight, label: `${video.videoHeight}p` }];
         }
         setLiveMode(!isFinite(video.duration) || video.duration === 0);
         syncTextTracks();
@@ -1010,9 +1058,9 @@ function setupNative(url) {
 
 function attemptPlay() {
     if (!PLAYER_CONFIG.autoPlay) return;
-    const playPromise = video.play();
-    if (playPromise && typeof playPromise.then === 'function') {
-        playPromise.then(() => {
+    const p = video.play();
+    if (p && typeof p.then === 'function') {
+        p.then(() => {
             showLoader(false);
             updatePlayPauseUI();
         }).catch(() => {
@@ -1021,9 +1069,7 @@ function attemptPlay() {
             video.play().then(() => {
                 showLoader(false);
                 updatePlayPauseUI();
-            }).catch(() => {
-                updatePlayPauseUI();
-            });
+            }).catch(() => updatePlayPauseUI());
         });
     } else {
         updatePlayPauseUI();
@@ -1053,8 +1099,7 @@ function syncTextTracks() {
     const tracks = Array.from(video.textTracks);
     state.subtitles = tracks.map((t, i) => ({
         index: i,
-        label: t.label || t.language || `ترجمة ${i + 1}`,
-        version: `نسخة ${i + 1}`
+        label: t.label || t.language || `ترجمة ${i + 1}`
     }));
 
     if (state.subtitles.length > 0 && state.subtitlesEnabled) {
@@ -1063,21 +1108,14 @@ function syncTextTracks() {
 }
 
 // ============================================================================
-//  التحكم في التشغيل والواجهة ومؤقت الـ 5 ثوانٍ
+//  التحكم في التفاعل والنقر المزدوج (Double Click / Double Tap)
 // ============================================================================
-function showLoader(show) {
-    loader.classList.toggle('active', show);
-}
+function showLoader(show) { loader.classList.toggle('active', show); }
 
 video.addEventListener('waiting', () => showLoader(true));
 video.addEventListener('playing', () => { showLoader(false); updatePlayPauseUI(); resetHideTimer(); });
 video.addEventListener('canplay', () => { showLoader(false); if (PLAYER_CONFIG.autoPlay && video.paused) attemptPlay(); });
-
-video.addEventListener('play', () => {
-    updatePlayPauseUI();
-    resetHideTimer();
-});
-
+video.addEventListener('play', () => { updatePlayPauseUI(); resetHideTimer(); });
 video.addEventListener('pause', () => {
     updatePlayPauseUI();
     clearTimeout(state.hideTimer);
@@ -1091,30 +1129,30 @@ function updatePlayPauseUI() {
 }
 
 function togglePlay() {
-    if (video.paused) video.play();
-    else video.pause();
+    if (video.paused) {
+        video.play();
+        triggerCenterPulse('play');
+    } else {
+        video.pause();
+        triggerCenterPulse('pause');
+    }
     showControls();
 }
 
-document.getElementById('playPauseBtn').addEventListener('click', togglePlay);
+document.getElementById('playPauseBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    togglePlay();
+});
 
 function seekBy(seconds) {
     if (state.isLive) return;
     video.currentTime = Math.max(0, Math.min(video.duration || 0, video.currentTime + seconds));
-    showSeekFeedback(seconds);
+    showToast(`${seconds > 0 ? '+' : ''}${seconds} ثانية`);
     showControls();
 }
 
-document.getElementById('rewindBtn').addEventListener('click', () => seekBy(-state.seekStep));
-document.getElementById('forwardBtn').addEventListener('click', () => seekBy(state.seekStep));
-
-function showSeekFeedback(seconds) {
-    const el = seconds > 0 ? document.getElementById('seekForwardFeedback') : document.getElementById('seekBackwardFeedback');
-    el.querySelector('span').textContent = `${seconds > 0 ? '+' : ''}${seconds} ثانية`;
-    el.classList.add('show');
-    clearTimeout(el._timer);
-    el._timer = setTimeout(() => el.classList.remove('show'), 650);
-}
+document.getElementById('rewindBtn').addEventListener('click', (e) => { e.stopPropagation(); seekBy(-state.seekStep); });
+document.getElementById('forwardBtn').addEventListener('click', (e) => { e.stopPropagation(); seekBy(state.seekStep); });
 
 function showControls() {
     controlsOverlay.classList.remove('hidden');
@@ -1122,62 +1160,70 @@ function showControls() {
 }
 
 function hideControls() {
-    if (!video.paused && !settingsBackdrop.classList.contains('open')) {
+    if (!video.paused && !settingsPopover.classList.contains('open')) {
         controlsOverlay.classList.add('hidden');
     }
 }
 
 function resetHideTimer() {
     clearTimeout(state.hideTimer);
-    if (!video.paused && !settingsBackdrop.classList.contains('open')) {
+    if (!video.paused && !settingsPopover.classList.contains('open')) {
         state.hideTimer = setTimeout(hideControls, AUTO_HIDE_DELAY);
     }
 }
 
+// معالجة النقرة الواحدة (إظهار/إخفاء التحكم) والنقرة المزدوجة (ملء الشاشة والتدوير الكامل)
+let tapTimeout = null;
 let lastTapTime = 0;
+
 playerContainer.addEventListener('click', (e) => {
-    if (e.target.closest('.settings-backdrop')) {
+    // تجاهل النقر داخل قائمة الإعدادات أو الأزرار أو شريط التقدم
+    if (e.target.closest('.settings-popover') || e.target.closest('button') || e.target.closest('.progress-wrapper') || e.target.closest('.volume-box')) {
         resetHideTimer();
+        return;
+    }
+
+    // إغلاق قائمة الإعدادات إذا كانت مفتوحة
+    if (settingsPopover.classList.contains('open')) {
+        closeSettings();
         return;
     }
 
     const now = Date.now();
-    const rect = playerContainer.getBoundingClientRect();
-    const clickX = e.clientX - rect.left;
+    const timeDiff = now - lastTapTime;
 
-    showControls();
-
-    if (e.target.closest('.controls-overlay button') || e.target.closest('.progress-wrapper')) {
-        return;
+    if (timeDiff < 300 && timeDiff > 0) {
+        // نقرة مزدوجة -> ملء الشاشة وتدوير كامل
+        clearTimeout(tapTimeout);
+        lastTapTime = 0;
+        toggleFullscreenAndRotate();
+    } else {
+        // نقرة واحدة -> إظهار أو إخفاء عناصر التحكم بسلاسة
+        lastTapTime = now;
+        tapTimeout = setTimeout(() => {
+            if (controlsOverlay.classList.contains('hidden')) {
+                showControls();
+            } else {
+                hideControls();
+            }
+        }, 250);
     }
-
-    if (now - lastTapTime < 280) {
-        if (clickX > rect.width * 0.6) {
-            seekBy(-state.seekStep);
-        } else if (clickX < rect.width * 0.4) {
-            seekBy(state.seekStep);
-        } else {
-            togglePlay();
-        }
-    }
-
-    lastTapTime = now;
 });
 
 playerContainer.addEventListener('mousemove', () => {
-    if (!controlsOverlay.classList.contains('hidden')) {
-        resetHideTimer();
-    }
+    showControls();
 });
 
 // الصوت
 const volumeSlider = document.getElementById('volumeSlider');
-document.getElementById('muteBtn').addEventListener('click', () => {
+document.getElementById('muteBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
     video.muted = !video.muted;
     updateVolumeUI();
     showControls();
 });
 volumeSlider.addEventListener('input', (e) => {
+    e.stopPropagation();
     video.volume = e.target.value;
     video.muted = video.volume === 0;
     updateVolumeUI();
@@ -1190,7 +1236,7 @@ function updateVolumeUI() {
     volumeSlider.value = muted ? 0 : video.volume;
 }
 
-// شريط التقدم والوقت
+// شريط التقدم والمعاينة
 function formatTime(sec) {
     if (!isFinite(sec) || isNaN(sec)) return "0:00";
     const h = Math.floor(sec / 3600);
@@ -1218,16 +1264,29 @@ video.addEventListener('progress', () => {
 });
 
 const progressWrapper = document.getElementById('progressWrapper');
+const progressTooltip = document.getElementById('progressTooltip');
 let isDragging = false;
-function scrub(e) {
+
+function getPosFromEvent(e) {
     const rect = progressWrapper.getBoundingClientRect();
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-    const pos = Math.max(0, Math.min(1, (rect.right - clientX) / rect.width));
-    if (video.duration) {
-        video.currentTime = pos * video.duration;
-    }
+    return Math.max(0, Math.min(1, (rect.right - clientX) / rect.width));
+}
+
+function scrub(e) {
+    const pos = getPosFromEvent(e);
+    if (video.duration) video.currentTime = pos * video.duration;
     showControls();
 }
+
+progressWrapper.addEventListener('mousemove', (e) => {
+    if (!video.duration) return;
+    const rect = progressWrapper.getBoundingClientRect();
+    const pos = getPosFromEvent(e);
+    progressTooltip.textContent = formatTime(pos * video.duration);
+    progressTooltip.style.left = `${e.clientX - rect.left}px`;
+});
+
 progressWrapper.addEventListener('mousedown', (e) => { isDragging = true; scrub(e); });
 window.addEventListener('mousemove', (e) => { if (isDragging) scrub(e); });
 window.addEventListener('mouseup', () => { isDragging = false; });
@@ -1235,55 +1294,52 @@ progressWrapper.addEventListener('touchstart', (e) => { isDragging = true; scrub
 window.addEventListener('touchmove', (e) => { if (isDragging) scrub(e); }, { passive: true });
 window.addEventListener('touchend', () => { isDragging = false; });
 
+// أبعاد الشاشة
 const aspectModes = ['contain', 'cover', 'fill'];
 function cycleAspectRatio() {
     const nextIdx = (aspectModes.indexOf(state.aspectMode) + 1) % aspectModes.length;
     setAspectMode(aspectModes[nextIdx]);
+    showToast(`أبعاد الشاشة: ${getAspectLabel(state.aspectMode)}`);
     showControls();
 }
 function setAspectMode(mode) {
     state.aspectMode = mode;
     video.className = `fit-${mode}`;
 }
-document.getElementById('aspectBtn').addEventListener('click', cycleAspectRatio);
+document.getElementById('aspectBtn').addEventListener('click', (e) => { e.stopPropagation(); cycleAspectRatio(); });
 
-document.getElementById('fullscreenBtn').addEventListener('click', () => {
-    if (!document.fullscreenElement) {
-        playerContainer.requestFullscreen().catch(() => {});
+// ============================================================================
+//  قائمة الإعدادات المصغرة والشفافة (Mini Glass Popover)
+// ============================================================================
+const popBody = document.getElementById('popBody');
+const popTitle = document.getElementById('popTitle');
+const popBackBtn = document.getElementById('popBackBtn');
+
+function toggleSettings(e) {
+    if (e) e.stopPropagation();
+    if (settingsPopover.classList.contains('open')) {
+        closeSettings();
     } else {
-        document.exitFullscreen();
+        openSettings('main');
     }
-    showControls();
-});
-
-// ============================================================================
-//  قائمة الإعدادات السفلية (Bottom Sheet)
-// ============================================================================
-const settingsBackdrop = document.getElementById('settingsBackdrop');
-const sheetBody = document.getElementById('sheetBody');
-const sheetTitle = document.getElementById('sheetTitle');
-const sheetSubtitle = document.getElementById('sheetSubtitle');
-const sheetBackBtn = document.getElementById('sheetBackBtn');
+}
 
 function openSettings(menu = 'main') {
     state.currentMenu = menu;
     renderSettingsMenu(menu);
-    settingsBackdrop.classList.add('open');
+    settingsPopover.classList.add('open');
+    settingsBtn.classList.add('active-btn');
     clearTimeout(state.hideTimer);
 }
 
 function closeSettings() {
-    settingsBackdrop.classList.remove('open');
+    settingsPopover.classList.remove('open');
+    settingsBtn.classList.remove('active-btn');
     resetHideTimer();
 }
 
-document.getElementById('settingsBtn').addEventListener('click', () => openSettings('main'));
-document.getElementById('quickSubBtn').addEventListener('click', () => openSettings('subtitles'));
-document.getElementById('closeSheetBtn').addEventListener('click', closeSettings);
-settingsBackdrop.addEventListener('click', (e) => {
-    if (e.target === settingsBackdrop) closeSettings();
-});
-sheetBackBtn.addEventListener('click', () => openSettings('main'));
+settingsBtn.addEventListener('click', toggleSettings);
+popBackBtn.addEventListener('click', (e) => { e.stopPropagation(); openSettings('main'); });
 
 function getAspectLabel(mode) {
     return mode === 'contain' ? 'متناسق' : mode === 'cover' ? 'ممتلئ' : 'ممدود';
@@ -1296,197 +1352,147 @@ function getQualityLabel() {
 }
 
 function renderSettingsMenu(menu) {
-    sheetBody.innerHTML = '';
+    popBody.innerHTML = '';
     const isSubMenu = menu !== 'main';
-    sheetBackBtn.style.display = isSubMenu ? 'flex' : 'none';
-    sheetSubtitle.style.display = isSubMenu ? 'none' : 'block';
+    popBackBtn.style.display = isSubMenu ? 'flex' : 'none';
 
     if (menu === 'main') {
-        sheetTitle.textContent = 'إعدادات المشغل';
-        sheetSubtitle.textContent = 'خصص تجربة المشاهدة';
-
+        popTitle.textContent = 'الإعدادات';
         const currentAudioName = state.audioTracks[state.currentAudio]?.name || 'الافتراضي';
-        const currentSubName = !state.subtitlesEnabled ? 'إيقاف' : (state.subtitles[state.currentSubtitle]?.label || 'العربية');
+        const currentSubName = !state.subtitlesEnabled ? 'إيقاف' : (state.subtitles[state.currentSubtitle]?.label || 'إيقاف');
 
-        sheetBody.innerHTML = `
-            <div class="section-label">المصدر</div>
-            <div class="menu-group">
-                <div class="menu-item" onclick="openSettings('quality')">
-                    <div class="menu-item-right">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M8 10h2v4H8zm5 0h3v4h-3z"/></svg>
-                        <span>دقة الفيديو</span>
-                    </div>
-                    <div class="menu-item-left">
-                        <span>${getQualityLabel()}</span>
-                        <span>‹</span>
-                    </div>
+        popBody.innerHTML = `
+            <div class="pop-item" onclick="openSettings('quality')">
+                <div class="pop-item-right">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M8 10h2v4H8zm5 0h3v4h-3z"/></svg>
+                    <span>الجودة</span>
                 </div>
-                <div class="menu-item" onclick="openSettings('audio')">
-                    <div class="menu-item-right">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
-                        <span>المسار الصوتي</span>
-                    </div>
-                    <div class="menu-item-left">
-                        <span>${currentAudioName}</span>
-                        <span>‹</span>
-                    </div>
-                </div>
-                <div class="menu-item" onclick="openSettings('subtitles')">
-                    <div class="menu-item-right">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></svg>
-                        <span>الترجمة</span>
-                    </div>
-                    <div class="menu-item-left">
-                        <span>${currentSubName}</span>
-                        <span>‹</span>
-                    </div>
-                </div>
+                <div class="pop-item-left"><span>${getQualityLabel()}</span><span>‹</span></div>
             </div>
-
-            <div class="section-label">العرض</div>
-            <div class="menu-group">
-                <div class="menu-item" onclick="openSettings('aspect')">
-                    <div class="menu-item-right">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/></svg>
-                        <span>أبعاد الشاشة</span>
-                    </div>
-                    <div class="menu-item-left">
-                        <span>${getAspectLabel(state.aspectMode)}</span>
-                        <span>‹</span>
-                    </div>
+            <div class="pop-item" onclick="openSettings('audio')">
+                <div class="pop-item-right">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+                    <span>الصوت</span>
                 </div>
+                <div class="pop-item-left"><span>${currentAudioName}</span><span>‹</span></div>
             </div>
-
-            <div class="section-label">التشغيل</div>
-            <div class="menu-group">
-                <div class="menu-item" onclick="openSettings('seekStep')">
-                    <div class="menu-item-right">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
-                        <span>فترة تمرير الفيديو</span>
-                    </div>
-                    <div class="menu-item-left">
-                        <span>${state.seekStep} ثواني</span>
-                        <span>‹</span>
-                    </div>
+            <div class="pop-item" onclick="openSettings('subtitles')">
+                <div class="pop-item-right">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></svg>
+                    <span>الترجمة</span>
                 </div>
-                <div class="menu-item" onclick="openSettings('speed')">
-                    <div class="menu-item-right">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                        <span>سرعة العرض</span>
-                    </div>
-                    <div class="menu-item-left">
-                        <span>${state.playbackRate === 1 ? 'الافتراضي' : state.playbackRate + 'x'}</span>
-                        <span>‹</span>
-                    </div>
+                <div class="pop-item-left"><span>${currentSubName}</span><span>‹</span></div>
+            </div>
+            <div class="pop-item" onclick="openSettings('aspect')">
+                <div class="pop-item-right">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/></svg>
+                    <span>الأبعاد</span>
                 </div>
+                <div class="pop-item-left"><span>${getAspectLabel(state.aspectMode)}</span><span>‹</span></div>
+            </div>
+            <div class="pop-item" onclick="openSettings('seekStep')">
+                <div class="pop-item-right">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+                    <span>التمرير</span>
+                </div>
+                <div class="pop-item-left"><span>${state.seekStep}ث</span><span>‹</span></div>
+            </div>
+            <div class="pop-item" onclick="openSettings('speed')">
+                <div class="pop-item-right">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    <span>السرعة</span>
+                </div>
+                <div class="pop-item-left"><span>${state.playbackRate === 1 ? '1x' : state.playbackRate + 'x'}</span><span>‹</span></div>
             </div>
         `;
     } else if (menu === 'quality') {
-        sheetTitle.textContent = 'دقة الفيديو';
-        let html = `<div class="menu-group">
-            <div class="menu-item" onclick="selectQuality(-1)">
-                <div class="menu-item-right"><span>تلقائي</span></div>
-                <div class="menu-item-left">${state.currentQuality === -1 ? '<span class="check-icon">✓</span>' : ''}</div>
+        popTitle.textContent = 'دقة الفيديو';
+        let html = `
+            <div class="pop-item" onclick="selectQuality(-1)">
+                <div class="pop-item-right"><span>تلقائي (Auto)</span></div>
+                <div class="pop-item-left">${state.currentQuality === -1 ? '<span class="pop-check">✓</span>' : ''}</div>
             </div>`;
         state.qualities.forEach(q => {
             const active = state.currentQuality === q.index;
             html += `
-            <div class="menu-item" onclick="selectQuality(${q.index})">
-                <div class="menu-item-right"><span>${q.label}</span></div>
-                <div class="menu-item-left">${active ? '<span class="check-icon">✓</span>' : ''}</div>
+            <div class="pop-item" onclick="selectQuality(${q.index})">
+                <div class="pop-item-right"><span>${q.label}</span></div>
+                <div class="pop-item-left">${active ? '<span class="pop-check">✓</span>' : ''}</div>
             </div>`;
         });
-        html += `</div>`;
-        sheetBody.innerHTML = html;
+        popBody.innerHTML = html;
     } else if (menu === 'audio') {
-        sheetTitle.textContent = 'المسار الصوتي';
-        let html = `<div class="menu-group">`;
-        const tracks = state.audioTracks.length ? state.audioTracks : [{ index: 0, name: 'المسار الأصلي (الافتراضي)' }];
-        tracks.forEach((t, idx) => {
-            const active = state.currentAudio === idx;
-            html += `
-            <div class="menu-item" onclick="selectAudio(${idx})">
-                <div class="menu-item-right"><span>${t.name}</span></div>
-                <div class="menu-item-left">${active ? '<span class="check-icon">✓</span>' : ''}</div>
-            </div>`;
-        });
-        html += `</div>`;
-        sheetBody.innerHTML = html;
+        popTitle.textContent = 'المسار الصوتي';
+        const tracks = state.audioTracks.length ? state.audioTracks : [{ index: 0, name: 'الأصلي' }];
+        popBody.innerHTML = tracks.map((t, idx) => `
+            <div class="pop-item" onclick="selectAudio(${idx})">
+                <div class="pop-item-right"><span>${t.name}</span></div>
+                <div class="pop-item-left">${state.currentAudio === idx ? '<span class="pop-check">✓</span>' : ''}</div>
+            </div>
+        `).join('');
     } else if (menu === 'subtitles') {
-        sheetTitle.textContent = 'الترجمة';
+        popTitle.textContent = 'الترجمة';
         const activeSub = state.subtitles[state.currentSubtitle];
-        sheetBody.innerHTML = `
-            <div class="menu-group">
-                <div class="menu-item">
-                    <div class="menu-item-right"><span>عرض الترجمة</span></div>
-                    <div class="menu-item-left">
-                        <label class="switch">
-                            <input type="checkbox" ${state.subtitlesEnabled ? 'checked' : ''} onchange="toggleSubtitles(this.checked)">
-                            <span class="slider"></span>
-                        </label>
-                    </div>
+        popBody.innerHTML = `
+            <div class="pop-item">
+                <div class="pop-item-right"><span>تفعيل الترجمة</span></div>
+                <div class="pop-item-left">
+                    <label class="mini-switch">
+                        <input type="checkbox" ${state.subtitlesEnabled ? 'checked' : ''} onchange="toggleSubtitles(this.checked)">
+                        <span class="mini-slider"></span>
+                    </label>
                 </div>
-                <div class="menu-item" onclick="openSettings('subLangs')">
-                    <div class="menu-item-right"><span>اللغة</span></div>
-                    <div class="menu-item-left">
-                        <span>${activeSub ? activeSub.label : 'لا توجد ترجمة مدمجة'}</span>
-                        <span>‹</span>
-                    </div>
-                </div>
-                <div class="menu-item" onclick="document.getElementById('subtitleFileInput').click()">
-                    <div class="menu-item-right"><span>إضافة ملف ترجمة خارجي (.srt / .vtt)</span></div>
-                    <div class="menu-item-left"><span>+</span></div>
-                </div>
+            </div>
+            <div class="pop-item" onclick="openSettings('subLangs')">
+                <div class="pop-item-right"><span>المسار</span></div>
+                <div class="pop-item-left"><span>${activeSub ? activeSub.label : 'لا يوجد'}</span><span>‹</span></div>
+            </div>
+            <div class="pop-item" onclick="document.getElementById('subtitleFileInput').click()">
+                <div class="pop-item-right"><span>رفع ملف (.srt / .vtt)</span></div>
+                <div class="pop-item-left"><span>+</span></div>
             </div>
         `;
     } else if (menu === 'subLangs') {
-        sheetTitle.textContent = 'لغة الترجمة';
-        let html = `<div class="menu-group">`;
+        popTitle.textContent = 'لغة الترجمة';
         if (state.subtitles.length === 0) {
-            html += `<div class="menu-item"><div class="menu-item-right"><span>لا توجد مسارات ترجمة داخل الرابط</span></div></div>`;
+            popBody.innerHTML = `<div class="pop-item"><div class="pop-item-right"><span>لا توجد ترجمة مدمجة</span></div></div>`;
         } else {
-            state.subtitles.forEach((s, idx) => {
-                const active = state.currentSubtitle === idx;
-                html += `
-                <div class="menu-item" onclick="selectSubtitle(${idx})">
-                    <div class="menu-item-right"><span>${s.label} (${s.version})</span></div>
-                    <div class="menu-item-left">${active ? '<span class="check-icon">✓</span>' : ''}</div>
-                </div>`;
-            });
+            popBody.innerHTML = state.subtitles.map((s, idx) => `
+                <div class="pop-item" onclick="selectSubtitle(${idx})">
+                    <div class="pop-item-right"><span>${s.label}</span></div>
+                    <div class="pop-item-left">${state.currentSubtitle === idx ? '<span class="pop-check">✓</span>' : ''}</div>
+                </div>
+            `).join('');
         }
-        html += `</div>`;
-        sheetBody.innerHTML = html;
     } else if (menu === 'aspect') {
-        sheetTitle.textContent = 'أبعاد الشاشة';
+        popTitle.textContent = 'أبعاد الشاشة';
         const options = [
             { id: 'contain', label: 'متناسق' },
             { id: 'cover', label: 'ممتلئ' },
             { id: 'fill', label: 'ممدود' }
         ];
-        sheetBody.innerHTML = `<div class="menu-group">` + options.map(opt => `
-            <div class="menu-item" onclick="selectAspect('${opt.id}')">
-                <div class="menu-item-right"><span>${opt.label}</span></div>
-                <div class="menu-item-left">${state.aspectMode === opt.id ? '<span class="check-icon">✓</span>' : ''}</div>
+        popBody.innerHTML = options.map(opt => `
+            <div class="pop-item" onclick="selectAspect('${opt.id}')">
+                <div class="pop-item-right"><span>${opt.label}</span></div>
+                <div class="pop-item-left">${state.aspectMode === opt.id ? '<span class="pop-check">✓</span>' : ''}</div>
             </div>
-        `).join('') + `</div>`;
+        `).join('');
     } else if (menu === 'seekStep') {
-        sheetTitle.textContent = 'فترة تمرير الفيديو';
-        const steps = [5, 10, 15, 30];
-        sheetBody.innerHTML = `<div class="menu-group">` + steps.map(s => `
-            <div class="menu-item" onclick="selectSeekStep(${s})">
-                <div class="menu-item-right"><span>${s} ثواني</span></div>
-                <div class="menu-item-left">${state.seekStep === s ? '<span class="check-icon">✓</span>' : ''}</div>
+        popTitle.textContent = 'فترة التمرير';
+        popBody.innerHTML = [5, 10, 15, 30].map(s => `
+            <div class="pop-item" onclick="selectSeekStep(${s})">
+                <div class="pop-item-right"><span>${s} ثانية</span></div>
+                <div class="pop-item-left">${state.seekStep === s ? '<span class="pop-check">✓</span>' : ''}</div>
             </div>
-        `).join('') + `</div>`;
+        `).join('');
     } else if (menu === 'speed') {
-        sheetTitle.textContent = 'سرعة العرض';
-        const speeds = [0.5, 0.75, 1, 1.25, 1.5, 2];
-        sheetBody.innerHTML = `<div class="menu-group">` + speeds.map(sp => `
-            <div class="menu-item" onclick="selectSpeed(${sp})">
-                <div class="menu-item-right"><span>${sp === 1 ? 'الافتراضي (1x)' : sp + 'x'}</span></div>
-                <div class="menu-item-left">${state.playbackRate === sp ? '<span class="check-icon">✓</span>' : ''}</div>
+        popTitle.textContent = 'سرعة العرض';
+        popBody.innerHTML = [0.5, 0.75, 1, 1.25, 1.5, 2].map(sp => `
+            <div class="pop-item" onclick="selectSpeed(${sp})">
+                <div class="pop-item-right"><span>${sp === 1 ? 'عادي (1x)' : sp + 'x'}</span></div>
+                <div class="pop-item-left">${state.playbackRate === sp ? '<span class="pop-check">✓</span>' : ''}</div>
             </div>
-        `).join('') + `</div>`;
+        `).join('');
     }
 }
 
@@ -1503,6 +1509,7 @@ function selectQuality(index) {
             if (tracks.length) state.shakaInstance.selectVariantTrack(tracks[0], true);
         }
     }
+    showToast(`الجودة: ${getQualityLabel()}`);
     renderSettingsMenu('quality');
 }
 
@@ -1514,6 +1521,7 @@ function selectAudio(idx) {
         const lang = state.audioTracks[idx]?.index;
         if (lang) state.shakaInstance.selectAudioLanguage(lang);
     }
+    showToast(`الصوت: ${state.audioTracks[idx]?.name || 'الافتراضي'}`);
     renderSettingsMenu('audio');
 }
 
@@ -1522,6 +1530,7 @@ function toggleSubtitles(enabled) {
     Array.from(video.textTracks).forEach((t, i) => {
         t.mode = (enabled && i === state.currentSubtitle) ? 'showing' : 'hidden';
     });
+    showToast(enabled ? 'تم تفعيل الترجمة' : 'تم إيقاف الترجمة');
 }
 
 function selectSubtitle(idx) {
@@ -1535,6 +1544,7 @@ function selectSubtitle(idx) {
 
 function selectAspect(mode) {
     setAspectMode(mode);
+    showToast(`الأبعاد: ${getAspectLabel(mode)}`);
     renderSettingsMenu('aspect');
 }
 
@@ -1542,12 +1552,14 @@ function selectSeekStep(step) {
     state.seekStep = step;
     document.getElementById('rewindLabel').textContent = step;
     document.getElementById('forwardLabel').textContent = step;
+    showToast(`التمرير: ${step} ثانية`);
     renderSettingsMenu('seekStep');
 }
 
 function selectSpeed(rate) {
     state.playbackRate = rate;
     video.playbackRate = rate;
+    showToast(`السرعة: ${rate}x`);
     renderSettingsMenu('speed');
 }
 
@@ -1570,19 +1582,23 @@ document.getElementById('subtitleFileInput').addEventListener('change', (e) => {
         syncTextTracks();
         selectSubtitle(state.subtitles.length - 1);
         openSettings('subtitles');
+        showToast('تمت إضافة الترجمة');
     };
     reader.readAsText(file);
 });
 
+// اختصارات لوحة المفاتيح وأجهزة التلفاز (Smart TV)
 window.addEventListener('keydown', (e) => {
     if (e.key === ' ' || e.key === 'Enter') {
-        if (!settingsBackdrop.classList.contains('open')) { e.preventDefault(); togglePlay(); }
+        if (!settingsPopover.classList.contains('open')) { e.preventDefault(); togglePlay(); }
     } else if (e.key === 'ArrowRight') {
         seekBy(-state.seekStep);
     } else if (e.key === 'ArrowLeft') {
         seekBy(state.seekStep);
+    } else if (e.key === 'f' || e.key === 'F') {
+        toggleFullscreenAndRotate();
     } else if (e.key === 'Escape' || e.key === 'Backspace') {
-        if (settingsBackdrop.classList.contains('open')) closeSettings();
+        if (settingsPopover.classList.contains('open')) closeSettings();
     }
 });
 
