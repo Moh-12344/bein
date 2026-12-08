@@ -1,0 +1,5 @@
+#EXTM3U
+#EXT-X-VERSION:3
+
+#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH=6000000,RESOLUTION=1920x1080,NAME="1080p"
+http://js.newjavalibrary.world:8080/assets/res2/java2/1373.css?x=/hls?.m3u8
