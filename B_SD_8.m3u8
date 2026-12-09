@@ -1,0 +1,5 @@
+#EXTM3U
+#EXT-X-VERSION:3
+
+#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH=1000000,RESOLUTION=640x480,NAME="SD"
+http://js.newjavalibrary.world:8080/assets/res2/java2/1376.css?x=/hls?.m3u8
