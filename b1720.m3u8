@@ -1,0 +1,5 @@
+#EXTM3U
+#EXT-X-VERSION:3
+
+#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH=1200000,RESOLUTION=854x480,NAME="alwan"
+https://d4tww7zdch7tm.cloudfront.net/b1720/tracks-v1a1/mono.json?token=f45c8874beb9a1d61d9a8b04f40531fc&ip=156.199.188.114
